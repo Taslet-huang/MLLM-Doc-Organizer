@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>笔记扫描器</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/github-markdown-css/github-markdown.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+<style>
+.markdown-body{padding:20px;background:white;}
+.markdown-body .katex-display{margin:1em 0;text-align:center;}
+.loading-spinner{border:3px solid #f3f3f3;border-top:3px solid #3b82f6;border-radius:50%;width:40px;height:40px;animation:spin 1s linear infinite;margin:0 auto;}
+@keyframes spin{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}
+.tab-active{border-bottom:2px solid #3b82f6;color:#3b82f6;font-weight:600;}
+.sticker-img{max-width:150px;max-height:150px;border:1px solid #e5e7eb;border-radius:4px;cursor:pointer;transition:transform .2s;}
+.sticker-img:hover{transform:scale(1.05);}
+.toggle-checkbox{appearance:none;width:40px;height:22px;background:#d1d5db;border-radius:11px;position:relative;cursor:pointer;transition:background .2s;flex-shrink:0}
+.toggle-checkbox::after{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;background:white;border-radius:50%;transition:transform .2s}
+.toggle-checkbox:checked{background:#3b82f6}
+.toggle-checkbox:checked::after{transform:translateX(18px)}
+.quiz-add-btn{background:#7c3aed!important;color:#fff!important;padding:4px 10px;border-radius:6px;font-size:12px;font-weight:600;border:none;cursor:pointer;display:inline-flex!important;align-items:center;gap:2px}
+.quiz-add-btn:hover{background:#6d28d9}
+.quiz-add-all-btn{background:#7c3aed!important;color:#fff!important;padding:5px 14px;border-radius:6px;font-size:13px;font-weight:600;border:none;cursor:pointer}
+.quiz-add-all-btn:hover{background:#6d28d9}
+.quiz-q-card{border:1px solid #e5e7eb;border-radius:8px;padding:12px;background:#faf5ff;margin-bottom:8px}
+.quiz-q-type{font-weight:600;font-size:14px;color:#1e293b}
+.quiz-q-kp{padding:2px 8px;background:#dbeafe;color:#1d4ed8;border-radius:12px;font-size:12px}
+.quiz-q-stem{font-size:14px;margin-top:4px;color:#374151}
+.quiz-q-diff{font-size:12px;color:#6b7280}
+.quiz-book-item{background:#fff;border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,0.08);padding:16px;margin-bottom:8px}
+.quiz-book-type{font-weight:600;font-size:14px}
+.quiz-book-stem{font-size:14px;margin-top:4px;color:#374151}
+.quiz-book-date{font-size:12px;color:#6b7280}
+.quiz-empty{text-align:center;color:#9ca3af;padding:24px;font-size:14px}
+.quiz-remove-btn{padding:2px 8px;background:#fee2e2;color:#dc2626;border-radius:4px;font-size:12px;border:none;cursor:pointer}
+.quiz-remove-btn:hover{background:#fecaca}
+.quiz-answer{font-size:13px;color:#1e293b;background:#f0fdf4;padding:6px 10px;border-radius:6px;margin-top:6px;border-left:3px solid #22c55e}
+.quiz-error{font-size:13px;color:#991b1b;background:#fef2f2;padding:6px 10px;border-radius:6px;margin-top:4px;border-left:3px solid #ef4444}
+.quiz-solution{font-size:13px;color:#1e40af;background:#eff6ff;padding:6px 10px;border-radius:6px;margin-top:4px;border-left:3px solid #3b82f6}
+.quiz-row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap}
+.quiz-actions{display:flex;gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap}
+</style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+<header class="bg-white shadow-sm border-b">
+<div class="max-w-7xl mx-auto px-4 py-4 flex justify-between items-center">
+<h1 class="text-xl font-bold">笔记扫描器 - 纸质资料电子化+结构化整理</h1>
+<a href="/api/health" class="text-xs text-gray-400" id="health-indicator">system status</a>
+</div>
+<nav class="max-w-7xl mx-auto px-4 flex space-x-6 pb-2" id="tab-nav">
+<button data-tab="upload" class="tab-active py-1 px-2 text-sm" onclick="switchTab('upload')">Upload</button>
+<button data-tab="search" class="py-1 px-2 text-sm text-gray-500" onclick="switchTab('search')">Search</button>
+<button data-tab="documents" class="py-1 px-2 text-sm text-gray-500" onclick="switchTab('documents')">Documents</button>
+<button data-tab="batch" class="py-1 px-2 text-sm text-gray-500" onclick="switchTab('batch')">Batch</button>
+<button data-tab="quizbook" class="py-1 px-2 text-sm text-gray-500" onclick="switchTab('quizbook')">QuizBook</button>
+</nav>
+</header>
+<main class="max-w-7xl mx-auto px-4 py-8">
+
+<!-- ====== TAB: Upload ====== -->
+<div id="tab-upload">
+<div id="upload-section">
+<div id="drop-area" class="border-2 border-dashed border-gray-300 rounded-2xl p-12 text-center cursor-pointer hover:border-blue-400 transition">
+<p class="text-lg mb-4 text-gray-600">Drag image here, or click to select</p>
+<div class="space-x-4">
+<div class="mt-4 mb-4 flex justify-center space-x-4">
+<label class="flex items-center space-x-2 cursor-pointer">
+<input type="checkbox" id="quiz-mode-toggle" class="toggle-checkbox">
+<span class="text-sm text-gray-600 font-medium">Quiz Mode (extract questions)</span>
+</label>
+</div>
+<div class="space-x-4">
+<button onclick="document.getElementById('file-input').click()" class="px-6 py-2 bg-blue-600 text-white rounded-lg">Select Image</button>
+</div>
+</div>
+<input type="file" id="file-input" accept="image/*" class="hidden">
+</div>
+<div class="mt-3 flex justify-center space-x-4 text-xs text-gray-400">
+<span>Supported: PNG, JPG, JPEG, GIF, BMP, WebP</span>
+<span>Max: 16 MB</span>
+</div>
+</div>
+<div id="loading-section" class="hidden">
+<div class="bg-white rounded-2xl p-12 text-center">
+<div class="loading-spinner mb-4"></div>
+<p class="text-gray-600">AI recognizing and processing document...</p>
+<p class="text-xs text-gray-400 mt-2">YOLO layout detection + edge processing + HTML generation</p>
+</div>
+</div>
+<div id="result-section" class="hidden">
+<div class="flex justify-between items-center mb-4">
+<span class="text-sm text-gray-500" id="result-title-label"></span>
+<div class="flex items-center space-x-3">
+<span class="text-xs text-green-500" id="sticker-count-badge" style="display:none"></span>
+<div class="flex space-x-2" id="export-buttons"></div>
+</div>
+</div>
+<div id="sticker-error-msg" class="hidden mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700"></div>
+</div>
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+<div class="bg-white rounded-2xl shadow-sm overflow-hidden">
+<div class="px-4 py-2 bg-gray-50 border-b flex justify-between">
+<span>Markdown Editor</span>
+<button onclick="downloadMarkdown()" class="px-2 py-1 bg-green-600 text-white text-xs rounded">Export .md</button>
+<button id="save-btn" onclick="saveMarkdown()" class="px-2 py-1 bg-blue-600 text-white text-xs rounded">Save</button>
+<span id="save-status" class="hidden text-xs text-green-600 font-semibold">Saved!</span>
+<button id="play-btn" onclick="playText()" class="px-2 py-1 bg-purple-600 text-white text-xs rounded">&#9654; Read</button>
+<span id="play-status" class="hidden text-xs text-gray-500 font-semibold" style="min-width:30px">...</span>
+<select id="voice-select" class="px-1 py-0.5 text-xs border rounded" onchange="onVoiceChange()">
+<option value="冰糖">冰糖 (女)</option>
+<option value="茉莉">茉莉 (女)</option>
+<option value="苏打">苏打 (男)</option>
+<option value="白桦">白桦 (男)</option>
+<option value="Mia">Mia (EN女)</option>
+<option value="Chloe">Chloe (EN女)</option>
+<option value="clone">Custom Clone</option>
+</select>
+<span id="clone-upload-area" class="hidden inline-flex items-center space-x-2">
+<input type="file" id="clone-audio-input" accept="audio/mp3,audio/wav,audio/mpeg" class="text-xs w-32">
+<button onclick="uploadCloneAudio()" class="px-2 py-0.5 bg-orange-600 text-white text-xs rounded">Upload</button>
+<span id="clone-status" class="text-xs text-gray-500"></span>
+</span>
+<input type="hidden" id="clone-id-input" value="">
+</select>
+<audio id="tts-player" class="hidden"></audio>
+</div>
+<textarea id="markdown-editor" class="w-full h-[400px] p-4 font-mono text-sm resize-none focus:outline-none"></textarea>
+</div>
+<div class="bg-white rounded-2xl shadow-sm overflow-hidden">
+<div class="px-4 py-2 bg-gray-50 border-b">Preview (with KaTeX)</div>
+<div class="h-[400px] overflow-auto"><div class="markdown-body" id="markdown-preview"></div></div>
+</div>
+</div>
+<div id="stickers-section" class="mt-4">
+<div class="bg-white rounded-2xl shadow-sm p-4">
+<h3 class="text-sm font-semibold mb-3">Extracted Stickers (edge detection)</h3>
+<div id="sticker-empty-msg" class="text-sm text-gray-400 text-center py-4">No image regions detected. Upload an image with figures, diagrams, or formulas to generate stickers.</div>
+<div id="stickers-grid" class="flex flex-wrap gap-3"></div>
+</div>
+</div>
+<div id="quiz-results-section" class="hidden mt-4">
+<div class="bg-white rounded-2xl shadow-sm p-4 mb-4">
+<div class="flex justify-between items-center mb-3">
+<h3 class="text-sm font-semibold">Extracted Questions</h3>
+<button onclick="addAllToQuizBook()" style="background:#7c3aed!important;color:#fff!important;padding:5px 14px;border-radius:6px;font-size:13px;font-weight:600;border:none;cursor:pointer">Add All to QuizBook</button>
+</div>
+<div id="quiz-questions-list" class="space-y-3"></div>
+</div>
+</div>
+<div class="mt-6 text-center">
+<button onclick="resetUpload()" class="px-6 py-2 bg-gray-100 rounded-xl text-sm">Process New Image</button>
+</div>
+</div>
+</div>
+
+<!-- ====== TAB: Search ====== -->
+<div id="tab-search" class="hidden">
+<div class="bg-white rounded-2xl shadow-sm p-6 mb-6">
+<div class="flex space-x-3">
+<input type="text" id="search-input" placeholder="Search keywords or natural language description..." class="flex-1 px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400" onkeydown="if(event.key==='Enter')doSearch()">
+<button onclick="doSearch()" class="px-6 py-2 bg-blue-600 text-white rounded-lg">Search</button>
+<button onclick="doFuzzySearch()" class="px-6 py-2 bg-purple-600 text-white rounded-lg" title="LLM fuzzy search">AI Semantic</button>
+</div>
+<p class="text-xs text-gray-400 mt-2">FTS supports keyword search; AI Semantic uses LLM for natural language understanding</p>
+</div>
+<div id="search-results"></div>
+</div>
+
+<!-- ====== TAB: Documents ====== -->
+<div id="tab-documents" class="hidden">
+<div class="flex justify-between items-center mb-4">
+<span class="text-sm text-gray-500" id="doc-count"></span>
+<button onclick="loadDocuments()" class="px-3 py-1 bg-gray-200 rounded text-sm">Refresh</button>
+</div>
+<div id="documents-list" class="space-y-3"></div>
+</div>
+<!-- ====== TAB: Batch Scan ====== -->
+<div id="tab-batch" class="hidden">
+<div id="batch-upload-section">
+<div id="batch-drop-area" class="border-2 border-dashed border-gray-300 rounded-2xl p-12 text-center cursor-pointer hover:border-blue-400 transition">
+<p class="text-lg mb-4 text-gray-600">Drop multiple images here, or click to select</p>
+<p class="text-sm text-gray-400 mb-4">Images will be processed in order and merged into one document</p>
+<button onclick="document.getElementById('batch-file-input').click()" class="px-6 py-2 bg-blue-600 text-white rounded-lg">Select Images</button>
+</div>
+<input type="file" id="batch-file-input" accept="image/*" multiple class="hidden">
+<div class="mt-3 text-center text-xs text-gray-400">Supported: PNG, JPG, JPEG, GIF, BMP, WebP | Max 16 MB each</div>
+<div id="batch-file-list" class="mt-4 flex flex-wrap gap-2 justify-center"></div>
+</div>
+<div id="batch-loading" class="hidden bg-white rounded-2xl p-12 text-center">
+<div class="loading-spinner mb-4"></div>
+<p class="text-gray-600">Processing batch...</p>
+<p class="text-xs text-gray-400 mt-2" id="batch-progress">Page 0/0</p>
+</div>
+<div id="batch-result" class="hidden">
+<div class="bg-white rounded-2xl shadow-sm p-4 mb-4">
+<span class="text-sm font-semibold" id="batch-result-info"></span>
+<div class="mt-2 flex space-x-2" id="batch-export-buttons"></div>
+</div>
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+<div class="bg-white rounded-2xl shadow-sm overflow-hidden">
+<div class="px-4 py-2 bg-gray-50 border-b flex justify-between">
+<span>Merged Markdown</span>
+<button onclick="downloadMarkdownBatch()" class="px-2 py-1 bg-green-600 text-white text-xs rounded">Export</button>
+</div>
+<textarea id="batch-markdown" readonly class="w-full h-[400px] p-4 font-mono text-sm resize-none focus:outline-none"></textarea>
+</div>
+<div class="bg-white rounded-2xl shadow-sm overflow-hidden">
+<div class="px-4 py-2 bg-gray-50 border-b">Preview</div>
+<div class="h-[400px] overflow-auto"><div class="markdown-body" id="batch-preview"></div></div>
+</div>
+</div>
+</div>
+</div>
+<!-- ====== TAB: Quiz Book ====== -->
+<div id="tab-quizbook" class="hidden">
+<div class="flex space-x-3 mb-4">
+<input type="text" id="quiz-filter-input" placeholder="Filter by subject, knowledge point..." class="flex-1 px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400" onkeydown="if(event.key==='Enter')loadQuizBook()">
+<button onclick="loadQuizBook()" class="px-4 py-2 bg-blue-600 text-white rounded-lg">Filter</button>
+</div>
+<div class="flex justify-between items-center mb-4">
+<span class="text-sm text-gray-500" id="quiz-count"></span>
+<button onclick="loadQuizBook()" class="px-3 py-1 bg-gray-200 rounded text-sm">Refresh</button>
+</div>
+<div id="quiz-list" class="space-y-3"></div>
+</div>
+<!-- ====== Quiz Book Storage (localStorage) ====== -->
+<div id="quiz-storage" class="hidden">
+<div class="bg-white rounded-2xl shadow-sm p-4 mb-4">
+<h3 class="text-sm font-semibold mb-3">Quiz Questions (localStorage)</h3>
+<div id="quiz-stats" class="text-xs text-gray-400 mb-2"></div>
+<div id="quiz-local-list" class="space-y-2"></div>
+</div>
+</div>
+
+<!-- ====== Document Detail Modal ====== -->
+<div id="doc-modal" class="hidden fixed inset-0 bg-black bg-opacity-40 z-50 flex items-center justify-center">
+<div class="bg-white rounded-2xl max-w-3xl w-full max-h-[80vh] overflow-auto mx-4 p-6 relative">
+<button onclick="closeDocModal()" class="absolute top-3 right-3 text-gray-400 hover:text-gray-600 text-xl">&times;</button>
+<h2 class="text-lg font-bold mb-2" id="modal-title"></h2>
+<div class="flex space-x-2 mb-4">
+<a id="modal-html-link" href="#" target="_blank" class="px-3 py-1 bg-blue-600 text-white text-xs rounded">View HTML</a>
+<a id="modal-pdf-link" href="#" class="px-3 py-1 bg-red-600 text-white text-xs rounded">Download PDF</a>
+<button onclick="deleteDocument(currentDocId)" class="px-3 py-1 bg-gray-400 text-white text-xs rounded">Delete</button>
+</div>
+<div id="modal-tags" class="mb-3 flex flex-wrap gap-1"></div>
+<div class="mb-4 flex space-x-2">
+<input type="text" id="modal-tag-input" placeholder="Add tag..." class="flex-1 px-2 py-1 text-sm border rounded focus:outline-none focus:ring-2 focus:ring-blue-400" onkeydown="if(event.key==='Enter')addTag()">
+<button onclick="addTag()" class="px-3 py-1 bg-blue-600 text-white text-xs rounded">+Tag</button>
+</div>
+<div class="markdown-body" id="modal-content"></div>
+</div>
+</div>
+</main>
+
+<script>
+marked.setOptions({breaks:true,gfm:true}); try { marked.use({ breaks: true, gfm: true }); } catch (e) {}
+let currentDocId='';
+let currentResultData=null;
+
+// ====== Tab switching ======
+function switchTab(tab){
+document.querySelectorAll('#tab-nav button').forEach(b=>{b.classList.remove('tab-active');b.classList.add('text-gray-500')});
+document.querySelector(`[data-tab="${tab}"]`).classList.add('tab-active');
+document.querySelector(`[data-tab="${tab}"]`).classList.remove('text-gray-500');
+['upload','search','documents','batch','quizbook'].forEach(t=>document.getElementById(`tab-${t}`).classList.add('hidden'));
+document.getElementById(`tab-${tab}`).classList.remove('hidden');
+if(tab==='documents')loadDocuments();
+if(tab==='quizbook'){loadQuizBook();loadLocalQuizBook();}
+if(tab==='batch'){loadDocuments();}
+}
+
+// ====== Upload ======
+const fileInput=document.getElementById('file-input');
+const uploadSection=document.getElementById('upload-section');
+const loadingSection=document.getElementById('loading-section');
+const resultSection=document.getElementById('result-section');
+const markdownEditor=document.getElementById('markdown-editor');
+const markdownPreview=document.getElementById('markdown-preview');
+fileInput.onchange=e=>{if(e.target.files.length>0)handleFile(e.target.files[0])};
+const dropArea=document.getElementById('drop-area');
+dropArea.ondragover=e=>{e.preventDefault();dropArea.classList.add('border-blue-400')};
+dropArea.ondragleave=()=>dropArea.classList.remove('border-blue-400');
+dropArea.ondrop=e=>{e.preventDefault();dropArea.classList.remove('border-blue-400');if(e.dataTransfer.files.length>0)handleFile(e.dataTransfer.files[0])};
+
+async function handleFile(file){
+uploadSection.classList.add('hidden');loadingSection.classList.remove('hidden');resultSection.classList.add('hidden');
+let isQuizMode=document.getElementById('quiz-mode-toggle')&&document.getElementById('quiz-mode-toggle').checked;
+let formData=new FormData();formData.append('file',file);
+try{
+let endpoint=isQuizMode?'/api/upload-quiz':'/api/upload';
+console.log('[UPLOAD] starting', endpoint, 'size=', file.size);
+let res=await fetch(endpoint,{method:'POST',body:formData});
+console.log('[UPLOAD] response status', res.status, res.statusText, 'type', res.headers.get('content-type'));
+if(!res.ok){
+let text=await res.text().catch(()=>'');
+console.error('[UPLOAD] HTTP error body:', text.slice(0,500));
+throw new Error('HTTP '+res.status+' '+res.statusText);
+}
+let contentType=res.headers.get('content-type')||'';
+if(!contentType.includes('application/json')){
+let text=await res.text().catch(()=>'');
+console.error('[UPLOAD] non-JSON response:', contentType, text.slice(0,500));
+throw new Error('server returned non-JSON ('+contentType+'), possible extension interference');
+}
+let result=await res.json();
+loadingSection.classList.add('hidden');
+if(result.success){
+currentResultData=result;
+currentDocId=result.doc_id||'';
+let errDiv=document.getElementById('sticker-error-msg');
+if(result.sticker_error){
+errDiv.textContent='Sticker Error: '+result.sticker_error;
+errDiv.classList.remove('hidden');
+}else{errDiv.classList.add('hidden')}
+document.getElementById('result-title-label').textContent='Doc ID: '+(currentDocId||'N/A')+(result.preprocessing?' | Preproc: '+result.preprocessing.join(', '):'');
+markdownEditor.value=result.markdown||'';
+updatePreview();
+renderExportButtons();
+renderStickers(result.stickers||[]);
+if(isQuizMode&&result.questions){renderQuizQuestions(result.questions)}
+console.log('[QUIZ] renderQuizQuestions called in handleFile?', isQuizMode, !!result.questions, result.question_count, result.questions?.length);
+if(!isQuizMode)console.log('[QUIZ] DEBUG: Quiz mode toggle NOT checked');
+if(!result.questions)console.log('[QUIZ] DEBUG: No questions field in response (t.string?', typeof result.questions===typeof '', 'array?', Array.isArray(result.questions), ')');
+let saveBtn=document.getElementById('save-btn');
+if(saveBtn){
+if(isQuizMode){saveBtn.style.display='none';saveBtn.title='Quiz questions are saved via +QuizBook buttons'}
+else{saveBtn.style.display=''}
+}
+resultSection.classList.remove('hidden');
+}else{alert(result.error||'upload failed');resetUpload()}
+}catch(e){
+console.error('[UPLOAD] handleFile error:', e);
+let msg=e&&e.message?e.message:'unknown';
+if(msg.toLowerCase().includes('fetch')||msg.includes('NetworkError')||msg.includes('Failed to fetch')){
+msg='network error: '+msg+' (check browser extensions such as 作业帮/Zyb)';
+}
+alert('Upload error: '+msg);
+resetUpload()
+}
+}
+
+function renderExportButtons(){
+let container=document.getElementById('export-buttons');
+let html='';
+if(currentDocId){
+html+=`<button onclick="downloadHtml()" class="px-3 py-1 bg-blue-600 text-white text-xs rounded">HTML</button>`;
+html+=`<a href="/api/export/pdf/${currentDocId}" class="px-3 py-1 bg-red-600 text-white text-xs rounded">PDF</a>`;
+}
+html+='<button onclick="downloadMarkdown()" class="px-3 py-1 bg-green-600 text-white text-xs rounded">MD</button>';
+container.innerHTML=html;
+}
+
+function renderStickers(stickers){
+let section=document.getElementById('stickers-section');
+let grid=document.getElementById('stickers-grid');
+let emptyMsg=document.getElementById('sticker-empty-msg');
+let badge=document.getElementById('sticker-count-badge');
+if(!stickers||stickers.length===0){
+emptyMsg.classList.remove('hidden');grid.innerHTML='';
+if(badge)badge.textContent='';return}
+emptyMsg.classList.add('hidden');
+if(badge)badge.textContent='['+stickers.length+' sticker(s)]';
+grid.innerHTML=stickers.map((s,i)=>`
+<div class="sticker-item text-center cursor-pointer border rounded-lg p-2 hover:bg-blue-50 transition" onclick="insertSticker(${i})" title="Click to insert at cursor position">
+<img src="/api/sticker-image?path=${encodeURIComponent(s.path||'')}" alt="sticker${i}" class="sticker-img mx-auto" onerror="this.style.display='none';this.nextElementSibling.style.display='block'">
+<span style="display:none;font-size:0.75rem;color:#ef4444">Load failed</span>
+<p class="text-xs text-gray-400 mt-1">${s.label||'Sticker'}</p>
+<button onclick="event.stopPropagation();insertSticker(${i})" class="mt-1 text-xs px-2 py-0.5 bg-blue-100 text-blue-700 rounded hover:bg-blue-200">+ Insert</button>
+</div>`).join('');
+}
+
+function insertSticker(idx){
+if(!currentResultData||!currentResultData.stickers||idx>=currentResultData.stickers.length)return;
+let sticker=currentResultData.stickers[idx];
+let fullPath=sticker.path||'';
+let marker='<img src="/api/sticker-image?path='+encodeURIComponent(fullPath)+'" alt="'+(sticker.label||'sticker')+'" class="sticker-embed" style="max-width:300px">';
+let editor=document.getElementById('markdown-editor');
+let start=editor.selectionStart||0;
+let end=editor.selectionEnd||0;
+let content=editor.value;
+let newContent=content.substring(0,start)+marker+content.substring(end);
+editor.value=newContent;
+editor.selectionStart=editor.selectionEnd=start+marker.length;
+editor.focus();
+updatePreview();
+}
+
+function updatePreview(){
+let content=markdownEditor.value;
+let html=renderMathPerfect(content);
+markdownPreview.innerHTML=html;
+}
+
+function renderMathPerfect(text){
+let mathBlocks=[],idx=0,makeP=i=>`@@MATH_${i}@@`;
+text=text.replace(/\\\[([\s\S]+?)\\\]/g,(_,f)=>{mathBlocks.push({type:'block',formula:f.trim()});return makeP(idx++)});
+text=text.replace(/\\\(([^\n]+?)\\\)/g,(_,f)=>{mathBlocks.push({type:'inline',formula:f.trim()});return makeP(idx++)});
+text=text.replace(/\$\$([\s\S]+?)\$\$/g,(_,f)=>{mathBlocks.push({type:'block',formula:f.trim()});return makeP(idx++)});
+text=text.replace(/\\begin\{([a-zA-Z*]+)\}([\s\S]+?)\\end\{\1\}/g,(_,e,c)=>{mathBlocks.push({type:'block',formula:`\\begin{${e}}${c}\\end{${e}}`});return makeP(idx++)});
+text=text.replace(/\$([^\n$]+?)\$/g,(_,f)=>{mathBlocks.push({type:'inline',formula:f.trim()});return makeP(idx++)});
+let html=marked.parse(text);
+for(let i=0;i<mathBlocks.length;i++){
+let p=makeP(i),b=mathBlocks[i];
+try{let r=katex.renderToString(b.formula,{displayMode:b.type==='block',throwOnError:false,strict:false});html=html.replace(p,b.type==='block'?'<div style="margin:1em 0;text-align:center">'+r+'</div>':r)}catch(e){html=html.replace(p,'<span style="color:red">'+b.formula+'</span>')}
+}
+return html;
+}
+markdownEditor.addEventListener('input', function() { try { updatePreview(); } catch(e) { console.error('input handler:', e); } });
+
+function downloadMarkdown(){
+let blob=new Blob([markdownEditor.value],{type:'text/markdown'});
+let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='notes_'+new Date().toISOString().slice(0,10)+'.md';a.click();
+}
+
+async function downloadHtml(){
+let previewHtml=markdownPreview.innerHTML;
+let title=(currentResultData&&currentResultData.title)||'document';
+let imgs=previewHtml.match(/<img[^>]+src="[^"]+"[^>]*>/g)||[];
+for(let img of imgs){
+let srcMatch=img.match(/src="([^"]+)"/);
+if(srcMatch){
+let src=srcMatch[1];
+if(src.startsWith('/api/')){
+try{
+let resp=await fetch(src);
+let blob=await resp.blob();
+let dataUrl=await new Promise(r=>{let f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(blob)});
+previewHtml=previewHtml.replace(src,dataUrl);
+}catch(e){}
+}
+}
+}
+let fullHtml='<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>'+title+'</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/github-markdown-css/github-markdown.min.css"></head><body><div class="markdown-body">'+previewHtml+'</div><script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></'+'script><script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></'+'script><script>document.addEventListener("DOMContentLoaded",function(){renderMathInElement(document.body,{delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],throwOnError:false})});</'+'script></body></html>';
+let blob=new Blob([fullHtml],{type:'text/html;charset=utf-8'});
+let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=title+'.html';a.click();URL.revokeObjectURL(a.href);
+}
+
+function resetUpload(){
+document.getElementById('quiz-results-section').classList.add('hidden');uploadSection.classList.remove('hidden');loadingSection.classList.add('hidden');resultSection.classList.add('hidden');currentDocId='';currentResultData=null;
+let e=document.getElementById('sticker-empty-msg');if(e)e.classList.remove('hidden');
+let b=document.getElementById('sticker-count-badge');if(b)b.textContent='';
+document.getElementById('stickers-grid').innerHTML='';
+}
+
+// ====== Search ======
+async function doSearch(){
+let q=document.getElementById('search-input').value.trim();
+if(!q)return;
+try{
+let res=await fetch('/api/search?q='+encodeURIComponent(q)+'&limit=20');
+let data=await res.json();
+renderSearchResults(data);
+}catch(e){document.getElementById('search-results').innerHTML='<p class="text-red-500">search failed</p>'}
+}
+
+async function doFuzzySearch(){
+let q=document.getElementById('search-input').value.trim();
+if(!q)return;
+try{
+let res=await fetch('/api/search/fuzzy',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:q})});
+let data=await res.json();
+renderSearchResults(data);
+}catch(e){document.getElementById('search-results').innerHTML='<p class="text-red-500">fuzzy search failed</p>'}
+}
+
+function renderSearchResults(data){
+let container=document.getElementById('search-results');
+if(!data.success||!data.results||data.results.length===0){
+container.innerHTML='<div class="bg-white rounded-xl p-6 text-center text-gray-400">No results found</div>';return
+}
+let methodBadge=data.method==='llm'?'<span class="px-2 py-0.5 bg-purple-100 text-purple-700 text-xs rounded">AI Semantic</span>':'';
+container.innerHTML='<div class="text-xs text-gray-400 mb-2">'+data.count+' results '+methodBadge+'</div>'+data.results.map(r=>`
+<div class="bg-white rounded-xl shadow-sm p-4 mb-3 cursor-pointer hover:shadow-md transition" onclick="viewDocument('${r.id}')">
+<div class="flex justify-between"><span class="font-semibold">${escapeHtml(r.title||'')}</span><span class="text-xs text-gray-400">${r.created_at||''}</span></div>
+<p class="text-sm text-gray-500 mt-1">${escapeHtml(r.preview||'')}</p>
+${r.tags?`<div class="mt-2">${r.tags.split(',').map(t=>'<span class="px-2 py-0.5 bg-gray-100 text-xs rounded mr-1">'+t.trim()+'</span>').join('')}</div>`:''}
+</div>`).join('');
+}
+
+// ====== Documents list ======
+async function loadDocuments(){
+try{
+let res=await fetch('/api/documents?limit=50');
+let data=await res.json();
+let list=document.getElementById('documents-list');
+document.getElementById('doc-count').textContent=(data.documents||[]).length+' documents';
+if(!data.documents||data.documents.length===0){list.innerHTML='<div class="bg-white rounded-xl p-6 text-center text-gray-400">No documents yet</div>';return}
+list.innerHTML=data.documents.map(d=>`
+<div class="bg-white rounded-xl shadow-sm p-4 flex justify-between items-center">
+<div class="flex-1 cursor-pointer" onclick="viewDocument('${d.id}')">
+<span class="font-semibold">${escapeHtml(d.title||'')}</span>
+<span class="text-xs text-gray-400 ml-2">${d.created_at||''}</span>
+${d.tags?`<div class="mt-1">${d.tags.split(',').map(t=>'<span class="px-2 py-0.5 bg-gray-100 text-xs rounded mr-1">'+t.trim()+'</span>').join('')}</div>`:''}
+</div>
+<button onclick="event.stopPropagation();deleteDocument('${d.id}')" class="px-3 py-1 bg-red-100 text-red-600 text-xs rounded hover:bg-red-200">Delete</button>
+</div>`).join('');
+}catch(e){document.getElementById('documents-list').innerHTML='<p class="text-red-500">failed to load documents</p>'}
+}
+
+// ====== Document detail modal ======
+async function viewDocument(docId){
+try{
+let res=await fetch('/api/documents/'+docId);
+let data=await res.json();
+if(!data.success){alert('document not found');return}
+currentDocId=docId;
+let doc=data.document;
+document.getElementById('modal-title').textContent=doc.title||'untitled';
+document.getElementById('modal-html-link').href='/api/export/html/'+docId;
+document.getElementById('modal-pdf-link').href='/api/export/pdf/'+docId;
+document.getElementById('modal-content').innerHTML=renderMathPerfect(doc.markdown_content||'');
+renderTags(doc.tags||'');
+document.getElementById('doc-modal').classList.remove('hidden');
+}catch(e){alert('failed to load document')}
+}
+
+function closeDocModal(){document.getElementById('doc-modal').classList.add('hidden');currentDocId=''}
+
+async function deleteDocument(docId){
+if(!confirm('Delete this document?'))return;
+try{
+await fetch('/api/documents/'+docId,{method:'DELETE'});
+loadDocuments();
+if(docId===currentDocId)closeDocModal();
+}catch(e){alert('failed to delete')}
+}
+
+function escapeHtml(s){if(!s)return'';return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+
+// ====== Tags ======
+let currentTags='';
+function renderTags(tagsStr){
+currentTags=tagsStr||'';
+let container=document.getElementById('modal-tags');
+if(!container)return;
+if(!tagsStr){container.innerHTML='<span class="text-xs text-gray-400">No tags</span>';return}
+let tags=tagsStr.split(',').map(t=>t.trim()).filter(t=>t);
+container.innerHTML=tags.map(t=>`<span class="inline-flex items-center px-2 py-0.5 bg-blue-100 text-blue-700 text-xs rounded-full">${escapeHtml(t)}<button onclick="removeTag('${t.replace(/'/g,"\\'")}')" class="ml-1 text-blue-400 hover:text-blue-700">&times;</button></span>`).join('');
+}
+function addTag(){
+let input=document.getElementById('modal-tag-input');
+if(!input||!input.value.trim())return;
+let tag=input.value.trim();
+if(!currentDocId)return;
+let existing=currentTags?currentTags.split(',').map(t=>t.trim()).filter(t=>t):[];
+if(existing.includes(tag)){input.value='';return}
+existing.push(tag);
+fetch('/api/documents/'+currentDocId+'/tags',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({tags:existing.join(',')})})
+.then(r=>r.json()).then(d=>{if(d.success){renderTags(d.tags.join(','));input.value=''}else{alert('add tag failed')}})
+}
+// ====== KaTeX inline rendering ======
+function renderKaTeX(t){if(!t)return'';try{var parts=t.split(/(\$[^\n$]+?\$)/g);return parts.map(function(p){if(p.startsWith("$")&&p.endsWith("$")){try{var f=p.slice(1,-1).trim();return katex.renderToString(f,{displayMode:false,throwOnError:false})}catch(e){return'<span style=color:red>'+escapeHtml(f)+'</span>'}}return escapeHtml(p)}).join('')}catch(e){return escapeHtml(t)}}
+// ====== Remove Tag ======
+function removeTag(tag){
+if(!currentDocId)return;
+let existing=currentTags?currentTags.split(',').map(t=>t.trim()).filter(t=>t):[];
+let filtered=existing.filter(t=>t!==tag);
+fetch('/api/documents/'+currentDocId+'/tags',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({tags:filtered.join(',')})})
+.then(r=>r.json()).then(d=>{if(d.success)renderTags(d.tags.join(','))}).catch(()=>{});
+}
+// ====== Save Markdown ======
+async function saveMarkdown(){
+if(!currentDocId){alert('No document to save');return}
+let content=document.getElementById('markdown-editor').value;
+let status=document.getElementById('save-status');
+try{
+let res=await fetch('/api/documents/'+currentDocId+'/content',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({markdown:content})});
+let data=await res.json();
+if(data.success){status.classList.remove('hidden');setTimeout(()=>status.classList.add('hidden'),2000)}
+}catch(e){alert('save failed')}
+}
+
+let ttsAudioCtx=null;
+let ttsSourceNode=null;
+function stopPlayback(){
+let btn=document.getElementById('play-btn');
+let status=document.getElementById('play-status');
+if(btn)btn.innerHTML='&#9654; Read';
+if(status)status.textContent='';
+if(ttsAudioCtx){ttsAudioCtx.close();ttsAudioCtx=null;ttsSourceNode=null}
+}
+async function playText(){
+let editor=document.getElementById('markdown-editor');
+let text=editor?editor.value:'';
+let selectedText=window.getSelection().toString();
+if(selectedText)text=selectedText;
+console.log('[TTS] playText called, text length:', text?.length, 'selected:', !!selectedText);
+if(!text||!text.trim()){alert('No text to read');return}
+let voice=document.getElementById('voice-select')?document.getElementById('voice-select').value:'冰糖';
+let btn=document.getElementById('play-btn');
+let status=document.getElementById('play-status');
+let cloneId=document.getElementById('clone-id-input')?document.getElementById('clone-id-input').value:'';
+if(voice==='clone'&&!cloneId){alert('Please upload a voice sample first');if(btn)btn.innerHTML='&#9654; Read';if(status)status.textContent='';return}
+if(btn)btn.innerHTML='&#x23F8; Stop';
+if(status)status.textContent='Loading...';
+stopPlayback();
+try{
+console.log('[TTS] fetching /api/tts with voice:', voice, 'clone:', cloneId);
+let res=await fetch('/api/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:text,voice:voice,clone_id:cloneId})});
+console.log('[TTS] response status:', res.status, res.ok);
+let data=await res.json();
+console.log('[TTS] response data:', {success: data.success, error: data.error, audioLen: data.audio?.length, format: data.format});
+if(!data.success){if(status)status.textContent='Error';if(btn)btn.innerHTML='&#9654; Read';alert(data.error);console.log('[TTS] ERROR:', data.error);return}
+if(status)status.textContent='Playing...';
+let audioBytes=Uint8Array.from(atob(data.audio),c=>c.charCodeAt(0));
+let audioBlob=new Blob([audioBytes],{type:'audio/'+(data.format||'wav')});
+let url=URL.createObjectURL(audioBlob);
+console.log('[TTS] audio blob size:', audioBlob.size, 'url:', url);
+let player=document.getElementById('tts-player');
+if(player){
+console.log('[TTS] setting player src and playing');
+player.src=url;
+player.onended=function(){if(btn)btn.innerHTML='&#9654; Read';if(status)status.textContent='';URL.revokeObjectURL(url);console.log('[TTS] playback ended')};
+player.onerror=function(){if(status)status.textContent='Error';if(btn)btn.innerHTML='&#9654; Read';console.log('[TTS] playback error')};
+player.play().catch(e=>{if(status)status.textContent='Error';if(btn)btn.innerHTML='&#9654; Read';console.error('[TTS] play error:', e)});
+}
+}catch(e){if(status)status.textContent='Error';if(btn)btn.innerHTML='&#9654; Read';console.error('[TTS] catch error:', e)}
+}
+
+// ====== Quiz Questions UI ======
+function renderQuizQuestions(questions){
+let section=document.getElementById('quiz-results-section');
+let list=document.getElementById('quiz-questions-list');
+console.log('[QUIZ] renderQuizQuestions: DOM refs OK, q count', questions.length);
+if(!questions||questions.length===0){console.log('[QUIZ] renderQuizQuestions: no questions, hiding section');section.classList.add('hidden');return}
+section.classList.remove('hidden');
+let quizData=[];quizData.push(...questions);
+list.innerHTML=questions.map((q,i)=>`<div class="quiz-q-card"><div class="quiz-row"><span class="quiz-q-type">Q${i+1}: ${escapeHtml(q.question_type||'?')}</span><span class="quiz-q-diff">${escapeHtml(q.difficulty||'')}</span></div><p class="quiz-q-stem">${renderKaTeX(q.question_stem||'')}</p><div class="quiz-actions"><span class="quiz-q-kp">${escapeHtml(q.knowledge_points||'')}</span><button data-quiz-idx="${i}" class="quiz-add-btn" style="background:#7c3aed!important;color:#fff!important;padding:4px 10px;border-radius:6px;font-size:12px;font-weight:600;border:none;cursor:pointer;display:inline-flex!important;align-items:center;gap:2px">+QuizBook</button></div>${q.answer?'<div class="quiz-answer">答案: '+renderKaTeX(q.answer)+'</div>':''}${q.error_reason?'<div class="quiz-error">易错点: '+escapeHtml(q.error_reason)+'</div>':''}${q.solution_approach?'<div class="quiz-solution">解题思路: '+renderKaTeX(q.solution_approach)+'</div>':''}</div>`).join('');
+console.log('[QUIZ] innerHTML applied, checking DOM...');
+let btnCount=list.querySelectorAll('.quiz-add-btn').length;
+console.log('[QUIZ] buttons found:', btnCount, ', innerHTML len:', list.innerHTML.length);
+list.quizData=quizData;
+list.querySelectorAll('.quiz-add-btn').forEach(btn=>{
+btn.onclick=function(){
+let idx=parseInt(this.getAttribute('data-quiz-idx'));
+if(idx>=0&&idx<list.quizData.length){addToQuizBook(list.quizData[idx])}
+};
+});
+}
+function addAllToQuizBook(){
+if(!currentResultData||!currentResultData.questions)return;
+let book=JSON.parse(localStorage.getItem('quizBook')||'[]');
+let added=0;
+currentResultData.questions.forEach(q=>{book.push({...q,addedAt:new Date().toISOString()});added++});
+localStorage.setItem('quizBook',JSON.stringify(book));
+alert('Added '+added+' questions to quiz book');
+}
+function addToQuizBook(q){
+let book=JSON.parse(localStorage.getItem('quizBook')||'[]');
+book.push({...q,addedAt:new Date().toISOString()});
+localStorage.setItem('quizBook',JSON.stringify(book));
+alert('Question added to quiz book');
+}
+// ====== Quiz Book ======
+function loadQuizBook(){
+loadLocalQuizBook();
+}
+function loadLocalQuizBook(){
+let container=document.getElementById('quiz-list');
+let count=document.getElementById('quiz-count');
+let book=JSON.parse(localStorage.getItem('quizBook')||'[]');
+if(!container)return;
+count.textContent=book.length+' quiz questions';
+if(book.length===0){container.innerHTML='<div class="quiz-empty">No quiz questions yet</div>';return}
+container.innerHTML=book.map((q,i)=>`<div class="quiz-book-item"><div class="flex justify-between"><span class="quiz-book-type">${escapeHtml(q.question_type||'')}</span><span class="quiz-book-date">${q.addedAt?new Date(q.addedAt).toLocaleDateString():''}</span></div><p class="quiz-book-stem">${renderKaTeX(q.question_stem||'')}</p><div class="mt-2 flex justify-between"><span class="quiz-q-kp">${escapeHtml(q.knowledge_points||'')}</span><button onclick="removeFromQuizBook(${i})" class="quiz-remove-btn">Remove</button></div></div>${q.answer?'<div class="quiz-answer">答案: '+renderKaTeX(q.answer)+'</div>':''}${q.error_reason?'<div class="quiz-error">易错点: '+escapeHtml(q.error_reason)+'</div>':''}${q.solution_approach?'<div class="quiz-solution">解题思路: '+renderKaTeX(q.solution_approach)+'</div>':''}`).join('');
+}
+function removeFromQuizBook(idx){
+let book=JSON.parse(localStorage.getItem('quizBook')||'[]');
+book.splice(idx,1);
+localStorage.setItem('quizBook',JSON.stringify(book));
+loadLocalQuizBook();
+}
+// ====== Batch Upload ======
+const batchFileInput=document.getElementById('batch-file-input');
+const batchDropArea=document.getElementById('batch-drop-area');
+let batchFiles=[];
+if(batchFileInput){
+batchFileInput.onchange=e=>{batchFiles=Array.from(e.target.files||[]);renderBatchFileList();if(batchFiles.length>0)startBatchUpload()};
+batchDropArea.ondragover=e=>{e.preventDefault();batchDropArea.classList.add('border-blue-400')};
+batchDropArea.ondragleave=()=>batchDropArea.classList.remove('border-blue-400');
+batchDropArea.ondrop=e=>{e.preventDefault();batchDropArea.classList.remove('border-blue-400');batchFiles=Array.from(e.dataTransfer.files||[]).filter(f=>f.type.startsWith('image/'));renderBatchFileList();if(batchFiles.length>0)startBatchUpload()};
+}
+function renderBatchFileList(){
+let list=document.getElementById('batch-file-list');
+if(!list)return;
+list.innerHTML='<span class="text-sm text-gray-500">'+batchFiles.length+' file(s) selected</span>';
+}
+async function startBatchUpload(){
+if(!batchFiles||batchFiles.length===0)return;
+document.getElementById('batch-upload-section').classList.add('hidden');
+document.getElementById('batch-loading').classList.remove('hidden');
+document.getElementById('batch-result').classList.add('hidden');
+let formData=new FormData();
+batchFiles.forEach(f=>formData.append('files[]',f));
+try{
+let res=await fetch('/api/batch-upload',{method:'POST',body:formData});
+let result=await res.json();
+document.getElementById('batch-loading').classList.add('hidden');
+if(result.success){
+document.getElementById('batch-result-info').textContent='Merged '+result.page_count+' pages'+(result.toc?' | TOC available':'');
+document.getElementById('batch-markdown').value=result.markdown||'';
+let preview=document.getElementById('batch-preview');
+preview.innerHTML=renderMathPerfect(result.markdown||'');
+document.getElementById('batch-result').classList.remove('hidden');
+}else{alert(result.error||'batch failed')}
+}catch(e){alert('batch upload error');document.getElementById('batch-loading').classList.add('hidden');document.getElementById('batch-upload-section').classList.remove('hidden')}
+}
+function downloadMarkdownBatch(){
+let content=document.getElementById('batch-markdown').value;
+if(!content)return;
+let blob=new Blob([content],{type:'text/markdown'});
+let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='batch_'+new Date().toISOString().slice(0,10)+'.md';a.click();
+}
+// ====== Init ======
+fetch('/api/health').then(r=>r.json()).then(d=>{let el=document.getElementById('health-indicator');if(d.status==='ok'){el.textContent='system ok';el.classList.add('text-green-500')}else{el.textContent='system down';el.classList.add('text-red-500')}}).catch(()=>{document.getElementById('health-indicator').textContent='system offline';document.getElementById('health-indicator').classList.add('text-red-500')});
+</script>
+</body>
+</html>
+<script>
+let currentCloneId='';
+function onVoiceChange(){
+stopPlayback();
+let sel=document.getElementById('voice-select');
+let area=document.getElementById('clone-upload-area');
+if(area)area.classList.toggle('hidden',sel.value!=='clone');
+}
+async function uploadCloneAudio(){
+let input=document.getElementById('clone-audio-input');
+let status=document.getElementById('clone-status');
+if(!input||!input.files||!input.files[0]){status.textContent='Select file first';return}
+let file=input.files[0];
+if(file.size>10*1024*1024){status.textContent='Max 10MB';return}
+status.textContent='Uploading...';
+let fd=new FormData();fd.append('audio',file);
+try{
+let res=await fetch('/api/voice-clone-upload',{method:'POST',body:fd});
+let data=await res.json();
+if(data.success){
+currentCloneId=data.clone_id;
+document.getElementById('clone-id-input').value=data.clone_id;
+status.textContent='Ready: '+data.filename;
+}else{status.textContent='Error: '+data.error}
+}catch(e){status.textContent='Upload failed'}
+}
+</script>
+
+
